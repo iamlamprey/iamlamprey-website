@@ -25,15 +25,15 @@
     "ratings_key names the rating key for a page that covers more than one product: both Muzzle tiers (bfVo0 and HZtFg) set it to muzzle, so a rating from either tier lands on /plugins/muzzle/ and the two aggregate as one figure. An item that does not set it is keyed by its own slug, which is what every other item wants. It is read by the Worker when it mints a rating invite, never by the site."
   ],
   "discount": {
-    "amount": 70,
+    "amount": 60,
     "products": "ALL",
-    "start": "19/10/2026",
-    "end": "01/11/2026",
-    "code": "spookymonth2026"
+    "start": "20/11/2026",
+    "end": "07/12/2026",
+    "code": "blacknovember2026"
   },
   "announcement": {
-    "text": "",
-    "link": "/instruments/"
+    "text": "BFCM Sale! Master Bundle just $39",
+    "link": "/master-bundle"
   },
   "newsletter": {
     "custom_field_id": "",
