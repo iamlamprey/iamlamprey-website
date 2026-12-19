@@ -344,8 +344,8 @@ and nothing happens — the Worker cannot verify the claim, but the intent is ex
 code and a hand-rolled request cannot quietly send an event.
 
 - **The lookup** is `GET https://api.polar.sh/v1/orders/?checkout_id=<id>&limit=10` with
-  `Authorization: Bearer POLAR_ORDERS_TOKEN` and **`Polar-Version: 2026-04`**, the same
-  pin all five `scripts/` clients send and for the same reason (see the section below).
+  `Authorization: Bearer POLAR_ORDERS_TOKEN` and **`Polar-Version: 2026-10`**, the same
+  pin the `scripts/` clients send and for the same reason (see the section below).
   It takes the newest order with `status === 'paid'`, and retries that lookup three times
   at ~500 ms, because the redirect back to `/thanks/` and the order creation are not
   perfectly ordered — which is also why the page has no retry loop of its own.
@@ -437,26 +437,45 @@ Dashboard work first, then the two public values in the repo:
 
 Polar versions its API by date (`YYYY-MM`) and applies that version to requests, responses and
 webhook payloads. A request that sends no version follows Polar's *Current* version, which changes
-at the start of each quarter, so all five `scripts/` clients pin one: `DEFAULT_API_VERSION` is
-`2026-04`, sent as a `Polar-Version` header on every request by `apply_discount.py`,
-`migrate-payhip.py`, `migrate-gumroad.py`, `migrate-shopify.py` and `set_success_url.py`.
-`POLAR_API_VERSION` overrides
-the pin for a one-off check against a newer version:
+at the start of each quarter, so every client pins one: `DEFAULT_API_VERSION` is `2026-10`, sent as
+a `Polar-Version` header on every request by `apply_discount.py`, `attach_custom_field.py`,
+`migrate-payhip.py`, `migrate-gumroad.py`, `migrate-shopify.py` and `set_success_url.py`, and
+`POLAR_VERSION` in `worker/src/index.js` carries the same date for the `/purchase` order lookup.
+`POLAR_API_VERSION` overrides the pin for a one-off check against a newer version:
 
 ```
-POLAR_API_VERSION=2026-10 python scripts/apply_discount.py
+POLAR_API_VERSION=2027-01 python scripts/apply_discount.py
 ```
 
-Each run logs the version Polar echoed back — `polar: using API version 2026-04` — so the Action
+Each run logs the version Polar echoed back — `polar: using API version 2026-10` — so the Action
 log for a `config.json` push shows which contract served the request. A version Polar does not
 recognise, or has removed, returns `404`.
 
 ### Why it is pinned
 
 `build_payload()` writes `basis_points`, `duration`, `starts_at`, `ends_at` and `products` the way
-`2026-04` documents them, and reads the discount list response (`items` with
-`pagination.next_page`) the same way. Pinning keeps those shapes stable across the October release
-instead of floating onto an untested `2026-10` the moment Polar makes it Current.
+`2026-10` documents them, and reads the discount list response (`items`, plus `pagination.max_page`
+to know when the last page is reached) the same way. Every list endpoint walks pages the same way:
+`page` is a window offset against `limit`, so the loop counts up to `max_page` rather than following
+a cursor — there is no `next_page` in the response under either version, and a client that waits for
+one silently reads only the first 100 rows. That was the case here until it was measured against the
+live customers list (3,800 rows over 38 pages, of which the migrations could see 100), which is the
+one thing to re-check whenever a client is ported. Pinning keeps those shapes stable across the
+January release instead of floating onto an untested `2027-01` the moment Polar makes it Current.
+
+### What 2026-10 changed
+
+Two items, neither of which this repo touches: `secret` was removed from the create and update
+webhook endpoint requests, because Polar generates an endpoint's secret itself; and license key
+responses gained `member_id` and `member`, both `null` for a key granted directly to a customer.
+There is no license key validation here, and no endpoint is created or updated through the API, so
+the bump really is the header and nothing else.
+
+A webhook endpoint carries its own `api_version`, chosen in the Polar dashboard, and that is
+*independent* of the header the clients send: a client upgrade does not migrate existing endpoints,
+and events already created keep the contract they were made under. Nothing in the `/polar` handler
+reads a field 2026-10 changed, so the endpoint can stay where it is — set it to `2026-10` in the
+dashboard if it should follow the clients.
 
 ### Migrating to the next version
 
@@ -464,28 +483,30 @@ instead of floating onto an untested `2026-10` the moment Polar makes it Current
    the version you sent:
 
    ```
-   curl -s -o /dev/null -D - -H "Authorization: Bearer $POLAR_ACCESS_TOKEN" -H "Polar-Version: 2026-10" https://api.polar.sh/v1/discounts/
+   curl -s -o /dev/null -D - -H "Authorization: Bearer $POLAR_ACCESS_TOKEN" -H "Polar-Version: 2027-01" https://api.polar.sh/v1/discounts/
    ```
 
 2. Create a throwaway discount under it and confirm the four fields come back as sent:
 
    ```
-   curl -s -X POST https://api.polar.sh/v1/discounts/ -H "Authorization: Bearer $POLAR_ACCESS_TOKEN" -H "Polar-Version: 2026-10" -H "Content-Type: application/json" -d '{"name":"api version test","type":"percentage","basis_points":100,"duration":"once","code":"apitest202610","starts_at":"<iso>","ends_at":"<iso>"}'
+   curl -s -X POST https://api.polar.sh/v1/discounts/ -H "Authorization: Bearer $POLAR_ACCESS_TOKEN" -H "Polar-Version: 2027-01" -H "Content-Type: application/json" -d '{"name":"api version test","type":"percentage","basis_points":100,"duration":"once","code":"apitest202701","starts_at":"<iso>","ends_at":"<iso>"}'
    ```
 
    then `DELETE /v1/discounts/<id>` to clean up.
 
-3. Unchanged fields: bump `DEFAULT_API_VERSION` to `2026-10` in all five scripts and re-run the
-   Action through *Run workflow* — the log line then reads `polar: using API version 2026-10`.
+3. Unchanged fields: bump `DEFAULT_API_VERSION` in all six scripts and `POLAR_VERSION` in the
+   Worker, then re-run the Action through *Run workflow* — the log line then reads
+   `polar: using API version <version>`.
 4. A changed field: adjust `build_payload()` first. The pin keeps the live sale working until that
    lands.
 
 ### The deadline
 
-`2026-04` becomes Deprecated on 1 October 2026 and is removed at the January 2027 release. After
-that a pinned request returns `404` and the discount Action fails on the next `config.json` push,
-rather than silently creating the discount under an untested contract. Reminders for both dates are
-already scheduled.
+`2026-10` becomes Current on 1 October 2026, Deprecated at the January 2027 release and is removed
+at the April 2027 one. After that a pinned request returns `404` and the discount Action fails on
+the next `config.json` push, rather than silently creating the discount under an untested contract.
+Each version lives about nine months — three as Next, three as Current, three as Deprecated — so
+the same bump comes round again before April 2027.
 
 ## Cutover to iamlamprey.com
 

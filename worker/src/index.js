@@ -107,7 +107,7 @@ const CONFIG_TTL = 86400;
 // request that sends none follows Polar's Current version, which changes each
 // quarter — the reasoning and the pin's deadline are in the README.
 const POLAR_ORDERS = 'https://api.polar.sh/v1/orders/';
-const POLAR_VERSION = '2026-04';
+const POLAR_VERSION = '2026-10';
 
 // total_amount comes back in integer cents; Meta wants the figure in currency
 // units, which is the division this route applies once

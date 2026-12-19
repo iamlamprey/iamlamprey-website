@@ -52,8 +52,8 @@ MAX_RETRIES = 5
 # Date-based API version sent on every request as Polar-Version. Unversioned
 # requests follow Polar's Current version, which changes each quarter; a pinned
 # version keeps the checkout-link shapes below stable. An unknown or removed
-# version returns HTTP 404 (2026-04 is removed at the January 2027 release).
-DEFAULT_API_VERSION = "2026-04"
+# version returns HTTP 404 (2026-10 is removed at the April 2027 release).
+DEFAULT_API_VERSION = "2026-10"
 
 
 def die(message: str) -> None:
@@ -222,10 +222,10 @@ class Polar:
             data = self._request("GET", "/v1/checkout-links/", params=params)
             out.extend((data.get("items") if isinstance(data, dict) else data) or [])
             pagination = data.get("pagination") if isinstance(data, dict) else None
-            next_page = pagination.get("next_page") if isinstance(pagination, dict) else None
-            if not next_page:
+            max_page = pagination.get("max_page") if isinstance(pagination, dict) else None
+            if not isinstance(max_page, int) or page >= max_page:
                 break
-            page = next_page
+            page += 1
         return out
 
     def set_success_url(self, link_id: str, success_url: str) -> dict:

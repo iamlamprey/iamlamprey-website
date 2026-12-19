@@ -28,7 +28,7 @@ is optional and only needed when the token is not scoped to a single organizatio
 
     python scripts/apply_discount.py --dry-run   # print the payload, no API calls
     POLAR_ACCESS_TOKEN=polar_oat_xxx python scripts/apply_discount.py
-    POLAR_API_VERSION=2026-10 python scripts/apply_discount.py   # override the pin
+    POLAR_API_VERSION=2027-01 python scripts/apply_discount.py   # override the pin
 """
 
 import argparse
@@ -51,8 +51,8 @@ MAX_RETRIES = 5
 # Date-based API version sent on every request as Polar-Version. Unversioned
 # requests follow Polar's Current version, which changes each quarter; a pinned
 # version keeps the discount payload shapes below stable. An unknown or removed
-# version returns HTTP 404 (2026-04 is removed at the January 2027 release).
-DEFAULT_API_VERSION = "2026-04"
+# version returns HTTP 404 (2026-10 is removed at the April 2027 release).
+DEFAULT_API_VERSION = "2026-10"
 
 # Australia/Brisbane is UTC+10 all year — no daylight saving to account for.
 BRISBANE = timezone(timedelta(hours=10))
@@ -214,10 +214,10 @@ class Polar:
             data = self._request("GET", "/v1/discounts/", params=params)
             out.extend((data.get("items") if isinstance(data, dict) else data) or [])
             pagination = data.get("pagination") if isinstance(data, dict) else None
-            next_page = pagination.get("next_page") if isinstance(pagination, dict) else None
-            if not next_page:
+            max_page = pagination.get("max_page") if isinstance(pagination, dict) else None
+            if not isinstance(max_page, int) or page >= max_page:
                 break
-            page = next_page
+            page += 1
         return out
 
     def delete_discount(self, discount_id: str) -> None:

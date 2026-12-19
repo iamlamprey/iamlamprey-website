@@ -54,8 +54,8 @@ MAX_RETRIES = 5
 # Date-based API version sent on every request as Polar-Version. Unversioned
 # requests follow Polar's Current version, which changes each quarter; a pinned
 # version keeps the discount payload shapes below stable. An unknown or removed
-# version returns HTTP 404 (2026-04 is removed at the January 2027 release).
-DEFAULT_API_VERSION = "2026-04"
+# version returns HTTP 404 (2026-10 is removed at the April 2027 release).
+DEFAULT_API_VERSION = "2026-10"
 
 
 def die(message: str) -> None:
@@ -177,15 +177,13 @@ class Polar:
             if isinstance(data, dict):
                 out.extend(data.get("items") or [])
                 pagination = data.get("pagination") or {}
-                next_page = pagination.get("next_page") if isinstance(pagination, dict) else None
-                if next_page is None:
-                    next_page = data.get("next_page")
+                max_page = pagination.get("max_page") if isinstance(pagination, dict) else None
             else:
                 out.extend(data or [])
-                next_page = None
-            if not next_page:
+                max_page = None
+            if not isinstance(max_page, int) or page >= max_page:
                 break
-            page = next_page
+            page += 1
         return out
 
     def create_customer(self, email: str, name: str | None, metadata: dict | None) -> dict:
